@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtual Display</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:#000;color:#eee;height:100%}
+  body{font-family:monospace;font-size:16px;padding:0}
+  #screen{background:#000;border:0;border-radius:0;padding:0;margin:0}
+  #display{width:100%;aspect-ratio:1/1;background:#000;display:block;image-rendering:pixelated}
+  #terminal{margin:0;padding:12px}
+  #log{white-space:pre-wrap;word-wrap:break-word;padding:8px 0 60px;min-height:120px}
+  #cmd{position:fixed;left:0;right:0;bottom:0;width:100%;padding:12px;background:#000;color:#eee;border:0;border-top:1px solid #222;font-family:monospace;font-size:16px;outline:none}
+</style>
+</head>
+<body>
+<div id="screen"><canvas id="display" width="1200" height="1200"></canvas></div>
+<div id="terminal"><div id="log"></div></div>
+<input id="cmd" type="text" autocomplete="off" spellcheck="false" autofocus>
+<script>
+(function(){
+  var W = 1200, H = 1200, TOTAL = W * H;
+  var canvas = document.getElementById('display');
+  var ctx = canvas.getContext('2d');
+  var image = ctx.createImageData(W, H);
+  var data = image.data;
+  var pixels = new Uint32Array(TOTAL);
+  var logEl = document.getElementById('log');
+  var cmdEl = document.getElementById('cmd');
+  var NAMES = {red:16711680, green:65280, blue:255, white:16777215, black:0,
+    yellow:16776960, cyan:65535, magenta:16711935, orange:16753920,
+    purple:8388736, pink:16761035, grey:8421504, gray:8421504};
+  function say(text){ logEl.textContent += text + '\n'; window.scrollTo(0, document.body.scrollHeight); }
+  function rgbOf(n){ return [ (n >> 16) & 255, (n >> 8) & 255, n & 255 ]; }
+  function setPixel(index, value){
+    pixels[index] = value;
+    var rgb = rgbOf(value), o = index * 4;
+    data[o] = rgb[0]; data[o+1] = rgb[1]; data[o+2] = rgb[2]; data[o+3] = 255;
+  }
+  function paint(){ ctx.putImageData(image, 0, 0); }
+  function fillAll(value){
+    pixels.fill(value);
+    var rgb = rgbOf(value);
+    for (var i = 0; i < TOTAL; i++){ var o = i * 4; data[o]=rgb[0]; data[o+1]=rgb[1]; data[o+2]=rgb[2]; data[o+3]=255; }
+  }
+  function parseValue(text){
+    text = String(text).trim().toLowerCase();
+    if (text in NAMES) return NAMES[text];
+    if (!/^\d+$/.test(text)) return null;
+    var v = Number(text);
+    if (v < 0 || v > 16777215) return null;
+    return v;
+  }
+  function pixelList(spec){
+    spec = spec.trim().toLowerCase();
+    if (spec === 'all'){
+      var all = []; for (var i = 1; i <= TOTAL; i++) all.push(i); return all;
+    }
+    var m = spec.match(/^row(\d+)$/);
+    if (m){ var r = Number(m[1]); if (r < 1 || r > H) return null;
+      var row = []; for (var c = 0; c < W; c++) row.push((r-1)*W + c + 1); return row; }
+    m = spec.match(/^col(\d+)$/);
+    if (m){ var col = Number(m[1]); if (col < 1 || col > W) return null;
+      var out = []; for (var rr = 0; rr < H; rr++) out.push(rr*W + col); return out; }
+    m = spec.match(/^p(\d+)-p?(\d+)$/);
+    if (m){ var a = Number(m[1]), b = Number(m[2]);
+      if (a < 1 || b > TOTAL || a > b) return null;
+      var range = []; for (var i = a; i <= b; i++) range.push(i); return range; }
+    if (/^(p\d+)+$/.test(spec)){
+      var list = [], parts = spec.match(/p\d+/g);
+      for (var j = 0; j < parts.length; j++){ var n = Number(parts[j].slice(1));
+        if (n < 1 || n > TOTAL) return null; list.push(n); }
+      return list;
+    }
+    return null;
+  }
+  function runOne(part){
+    part = part.trim();
+    if (!part) return;
+    if (part === '=alienx'){ fillAll(0); paint(); say('=alienx'); return; }
+    if (/^=01x\d+$/.test(part)){
+      var fn = Number(part.slice(4));
+      if (fn === 1){ fillAll(0); }
+      else if (fn === 2){ fillAll(16777215); }
+      else if (fn === 3){
+        for (var y = 0; y < H; y++){ var v = (y % 2 === 0) ? 16777215 : 0;
+          for (var x = 0; x < W; x++) setPixel(y*W+x, v); }
+      }
+      else if (fn === 4){
+        for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++)
+          setPixel(yy*W+xx, ((xx+yy) % 2 === 0) ? 16777215 : 0);
+      }
+      else if (fn === 5){
+        fillAll(0);
+        for (var d = 0; d < W; d++) setPixel(d*W+d, 16711680);
+      }
+      paint(); say(part); return;
+    }
+    if (part === '=10x' || part === '=10xdemo'){
+      fillAll(0);
+      for (var d = 0; d < W; d++) setPixel(d*W+d, 16711680);
+      for (var x = 0; x < W; x++){ setPixel(x, 255); setPixel((H-1)*W+x, 255); setPixel(x*W, 255); setPixel(x*W+W-1, 255); }
+      paint(); say('=10xdemo'); return;
+    }
+    if (/^=10x/.test(part)){ say(part); return; }
+    if (/^=p10x/.test(part)){
+      var rest = part.slice(5);
+      var eq = rest.indexOf('=');
+      var spec, valueText;
+      if (eq === -1){ spec = rest; valueText = null; }
+      else { spec = rest.slice(0, eq); valueText = rest.slice(eq+1); }
+      if (!spec){ say(part); return; }
+      var list = pixelList(spec);
+      if (!list){ say(part); return; }
+      if (valueText === null || valueText === ''){
+        if (list.length === 1){ var n = list[0], rgb = rgbOf(pixels[n-1]);
+          say('p' + n + ' = ' + pixels[n-1] + ' (R ' + rgb[0] + ' G ' + rgb[1] + ' B ' + rgb[2] + ')');
+        } else { say(part); }
+        return;
+      }
+      var value = parseValue(valueText);
+      if (value === null){ say(part); return; }
+      for (var i = 0; i < list.length; i++) setPixel(list[i]-1, value);
+      paint(); say(part); return;
+    }
+    say(part);
+  }
+  function run(input){
+    say('> ' + input);
+    var parts = String(input).split('+');
+    for (var i = 0; i < parts.length; i++){
+      var p = parts[i].trim();
+      if (i > 0 && p.charAt(0) !== '=') p = '=' + p;
+      runOne(p);
+    }
+  }
+  cmdEl.addEventListener('keydown', function(e){
+    if (e.key === 'Enter'){ var v = cmdEl.value.trim(); if (!v) return; cmdEl.value = ''; run(v); }
+  });
+  cmdEl.focus();
+  fillAll(0); paint();
+})();
+</script>
+</body>
+</html>
