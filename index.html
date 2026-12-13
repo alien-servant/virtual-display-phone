@@ -79,6 +79,18 @@
   function runOne(part){
     part = part.trim();
     if (!part) return;
+    if (part === '=displayoff'){
+      document.getElementById('screen').style.display = 'none';
+      say('=displayoff');
+      if (window.Android && Android.setDisplayOn) Android.setDisplayOn(false);
+      return;
+    }
+    if (part === '=displayon'){
+      document.getElementById('screen').style.display = 'block';
+      say('=displayon');
+      if (window.Android && Android.setDisplayOn) Android.setDisplayOn(true);
+      return;
+    }
     if (part === '=alienx'){ fillAll(0); paint(); say('=alienx'); return; }
     if (/^=01x\d+$/.test(part)){
       var fn = Number(part.slice(4));
