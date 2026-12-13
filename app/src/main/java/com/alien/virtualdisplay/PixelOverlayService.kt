@@ -71,7 +71,7 @@ class PixelOverlayService:Service(){
       9->{val gray=(.299*r+.587*g+.114*b).toInt();r=gray;g=gray;b=gray}
       10->{val rr=r;val gg=g;val bb=b;r=(.393*rr+.769*gg+.189*bb).toInt().coerceAtMost(255);g=(.349*rr+.686*gg+.168*bb).toInt().coerceAtMost(255);b=(.272*rr+.534*gg+.131*bb).toInt().coerceAtMost(255)}
       11->{r=0;g=255;b=255};12->{r=255;g=0;b=255};13->{r=255;g=255;b=0};14->{val t=r;r=b;b=t}
-      else->{val hsv=FloatArray(3);Color.RGBToHSV(r,g,b,hsv);hsv[0]=(hsv[0]+((op-14)*17)%360)%360;val rgb=Color.HSVToColor(hsv);r=Color.red(rgb);g=Color.green(rgb);b=Color.blue(rgb)}
+      else->{val code=op-15; r=(code shr 16) and 255;g=(code shr 8) and 255;b=code and 255}
      }
      paint.color=Color.rgb(r,g,b);canvas.drawRect(x.toFloat(),y.toFloat(),x+1f,y+1f,paint)
     }
