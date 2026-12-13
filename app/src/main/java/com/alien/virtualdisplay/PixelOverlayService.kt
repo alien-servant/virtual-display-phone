@@ -34,6 +34,11 @@ class PixelOverlayService:Service(){
   cmd.equals("STOP",true)||cmd.equals("=stop",true)->{stopSelf();return}
   cmd.equals("=01x1",true)||cmd.equals("=alienx",true)||cmd.equals("CLEAR",true)->layer.clear()
   cmd.equals("=01x2",true)->layer.fill(Color.WHITE)
+  cmd.matches(Regex("^=p(all|[0-9]+(?:\\s*,\\s*p?[0-9]+)*|[0-9]+(?:\\s+p[0-9]+)*)=[0-9]+$",RegexOption.IGNORE_CASE))->{
+   val target=cmd.substringAfter("=p", "").substringBefore("=")
+   val behavior=cmd.substringAfterLast("=").toIntOrNull()?:0
+   if(behavior in 1..999999)layer.behavior(target,behavior)
+  }
   cmd.startsWith("=p10x",true)->{val s=cmd.substring(5).split('=',limit=2);if(s.size==2)color(s[1])?.let{layer.spec(s[0],it)}}
   cmd.startsWith("PIXEL ",true)->{val p=cmd.split(Regex("\\s+"));if(p.size==4)color(p[3])?.let{layer.pixel(p[1].toIntOrNull()?:-1,p[2].toIntOrNull()?:-1,it)}}
   cmd.startsWith("FILL ",true)->color(cmd.substringAfter(' '))?.let{layer.fill(it)}
@@ -51,6 +56,28 @@ class PixelOverlayService:Service(){
   @Synchronized fun clear(){canvas.drawColor(Color.TRANSPARENT,PorterDuff.Mode.CLEAR);postInvalidate()}
   @Synchronized fun fill(v:Int){canvas.drawColor(v);postInvalidate()}
   @Synchronized fun pixel(x:Int,y:Int,v:Int){if(x in 0..1199&&y in 0..1199){paint.color=v;canvas.drawRect(x.toFloat(),y.toFloat(),x+1f,y+1f,paint);postInvalidate()}}
+  @Synchronized fun behavior(spec:String,op:Int){
+   val ids=if(spec.equals("all",true)) (1..1440000).asSequence() else Regex("[0-9]+").findAll(spec).mapNotNull{it.value.toIntOrNull()}.asSequence()
+   ids.forEach{n->if(n in 1..1440000){
+    val x=(n-1)%1200;val y=(n-1)/1200
+    if(op==1){canvas.drawRect(x.toFloat(),y.toFloat(),x+1f,y+1f,Paint().apply{xfermode=PorterDuffXfermode(PorterDuff.Mode.CLEAR)})}
+    else{
+     val old=bitmap.getPixel(x,y);var r=if(Color.alpha(old)==0)0 else Color.red(old);var g=if(Color.alpha(old)==0)0 else Color.green(old);var b=if(Color.alpha(old)==0)0 else Color.blue(old)
+     when(op){
+      2->{r=255;g=255;b=255};3->{r=255;g=0;b=0};4->{r=0;g=255;b=0};5->{r=0;g=0;b=255}
+      6->{r=255-r;g=255-g;b=255-b}
+      7->{r=(r+24).coerceAtMost(255);g=(g+24).coerceAtMost(255);b=(b+24).coerceAtMost(255)}
+      8->{r=(r-24).coerceAtLeast(0);g=(g-24).coerceAtLeast(0);b=(b-24).coerceAtLeast(0)}
+      9->{val gray=(.299*r+.587*g+.114*b).toInt();r=gray;g=gray;b=gray}
+      10->{val rr=r;val gg=g;val bb=b;r=(.393*rr+.769*gg+.189*bb).toInt().coerceAtMost(255);g=(.349*rr+.686*gg+.168*bb).toInt().coerceAtMost(255);b=(.272*rr+.534*gg+.131*bb).toInt().coerceAtMost(255)}
+      11->{r=0;g=255;b=255};12->{r=255;g=0;b=255};13->{r=255;g=255;b=0};14->{val t=r;r=b;b=t}
+      else->{val hsv=FloatArray(3);Color.RGBToHSV(r,g,b,hsv);hsv[0]=(hsv[0]+((op-14)*17)%360)%360;val rgb=Color.HSVToColor(hsv);r=Color.red(rgb);g=Color.green(rgb);b=Color.blue(rgb)}
+     }
+     paint.color=Color.rgb(r,g,b);canvas.drawRect(x.toFloat(),y.toFloat(),x+1f,y+1f,paint)
+    }
+   }}
+   postInvalidate()
+  }
   @Synchronized fun spec(s:String,v:Int){when{
    s.equals("all",true)->fill(v)
    s.matches(Regex("row[0-9]+",RegexOption.IGNORE_CASE))->s.drop(3).toIntOrNull()?.minus(1)?.takeIf{it in 0..1199}?.let{paint.color=v;canvas.drawRect(0f,it.toFloat(),1200f,it+1f,paint);postInvalidate()}
