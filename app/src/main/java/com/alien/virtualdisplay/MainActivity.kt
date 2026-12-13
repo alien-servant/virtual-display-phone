@@ -54,9 +54,9 @@ class MainActivity:Activity(){
   root.addView(TextView(this).apply{text="A partial CPU wake lock is held while the overlay service runs. Android may stop a background service; reopen the app and start it again if needed.";textSize=12f;setPadding(0,12,0,0)})
   refresh()
   setContentView(ScrollView(this).apply{addView(root)})
-  channel.setText(getSharedPreferences("display",MODE_PRIVATE).getString("channel",""))
+  channel.setText(getSharedPreferences("display",MODE_PRIVATE).getString("channel","123"))
  }
- private fun validChannel(s:String)=s.matches(Regex("[A-Za-z0-9_-]{20,80}"))
+ private fun validChannel(s:String)=s.matches(Regex("[A-Za-z0-9_-]{1,80}"))
  private fun send(message:String){
   val code=channel.text.toString().trim().ifBlank{getSharedPreferences("display",MODE_PRIVATE).getString("channel","")?:""}
   if(!validChannel(code)){toast("Enter the same private channel code used by the control center.");return}
