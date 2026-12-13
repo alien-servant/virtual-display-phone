@@ -29,6 +29,11 @@ footer{color:#77849a;font-size:12px;text-align:center;margin-top:28px}
 <div id="filename" class="filename">No audio selected</div>
 </section>
 <section class="panel">
+  <div class="row"><div><strong>Record a voice clip</strong><div class="hint">Use your device microphone to make a new recording.</div></div><div id="recordState" class="hint">Ready</div></div>
+  <div class="actions"><button id="recordButton">● Start recording</button><button id="finishRecord" class="secondary" disabled>■ Finish recording</button></div>
+  <div class="hint">Your browser will ask for microphone permission. Recording stays on this device.</div>
+</section>
+<section class="panel">
 <div class="row"><div><div class="hint">PITCH MULTIPLIER</div><div id="pitchValue" class="value">1.00×</div></div><div class="hint" id="pitchLabel">Original pitch</div></div>
 <input id="pitch" type="range" min="-24" max="24" step="1" value="0" disabled>
 <div class="scale"><span>0.25× · 2 octaves lower</span><span>4× · 2 octaves higher</span></div>
@@ -40,11 +45,35 @@ footer{color:#77849a;font-size:12px;text-align:center;margin-top:28px}
 </main>
 <script>
 const picker=document.getElementById('audioFile'),slider=document.getElementById('pitch'),value=document.getElementById('pitchValue'),label=document.getElementById('pitchLabel'),name=document.getElementById('filename'),status=document.getElementById('status'),preview=document.getElementById('preview'),stop=document.getElementById('stop'),exportBtn=document.getElementById('export');
-let buffer=null,ctx=null,source=null,sourceUrl=null;
+let buffer=null,ctx=null,source=null,sourceUrl=null,recorder=null,recordedChunks=[],micStream=null;
+const recordButton=document.getElementById('recordButton'),finishRecord=document.getElementById('finishRecord'),recordState=document.getElementById('recordState');
+async function loadRecordingBlob(blob,filename){
+  try{status.textContent='Loading recording…';ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();buffer=await ctx.decodeAudioData(await blob.arrayBuffer());name.textContent=filename+' · '+buffer.duration.toFixed(1)+' seconds';slider.disabled=false;preview.disabled=false;stop.disabled=false;exportBtn.disabled=false;status.textContent='Recording ready. Adjust pitch, preview, or export.';}
+  catch(e){status.textContent='Could not load this recording. Try recording again.';}
+}
+recordButton.addEventListener('click',async()=>{
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){status.textContent='Microphone recording is not supported by this browser. Try a current browser over HTTPS.';return;}
+  try{
+    micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    recordedChunks=[];
+    const mime=MediaRecorder.isTypeSupported('audio/webm;codecs=opus')?'audio/webm;codecs=opus':'';
+    recorder=new MediaRecorder(micStream,mime?{mimeType:mime}:{});
+    recorder.ondataavailable=e=>{if(e.data&&e.data.size)recordedChunks.push(e.data);};
+    recorder.onstop=async()=>{
+      const blob=new Blob(recordedChunks,{type:recorder.mimeType||'audio/webm'});
+      micStream?.getTracks().forEach(t=>t.stop());micStream=null;
+      recordState.textContent='Recording saved locally';
+      recordButton.disabled=false;finishRecord.disabled=true;
+      await loadRecordingBlob(blob,'Microphone recording');
+    };
+    recorder.start();recordState.textContent='Recording…';recordButton.disabled=true;finishRecord.disabled=false;status.textContent='Recording. Press Finish recording when you are done.';
+  }catch(e){recordState.textContent='Microphone unavailable';status.textContent='Microphone permission was denied or unavailable.';micStream?.getTracks().forEach(t=>t.stop());micStream=null;}
+});
+finishRecord.addEventListener('click',()=>{if(recorder&&recorder.state==='recording'){recorder.stop();status.textContent='Finishing recording…';}});
 function multiplier(){return Math.pow(2,Number(slider.value)/12)}
 function update(){const m=multiplier();value.textContent=m.toFixed(2)+'×';label.textContent=Number(slider.value)===0?'Original pitch':(Number(slider.value)>0?'Higher pitch':'Lower pitch');}
 slider.addEventListener('input',update);
-picker.addEventListener('change',async()=>{const f=picker.files&&picker.files[0];if(!f)return;try{stopAudio();status.textContent='Loading audio…';const bytes=await f.arrayBuffer();ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();buffer=await ctx.decodeAudioData(bytes);name.textContent=f.name+' · '+buffer.duration.toFixed(1)+' seconds';slider.disabled=false;preview.disabled=false;stop.disabled=false;exportBtn.disabled=false;status.textContent='Ready. Adjust the pitch and preview.';}catch(e){buffer=null;status.textContent='Could not read this audio file. Try another format.';}});
+picker.addEventListener('change',async()=>{const f=picker.files&&picker.files[0];if(!f)return;stopAudio();await loadRecordingBlob(f,f.name);});
 function stopAudio(){if(source){try{source.stop()}catch(e){}source.disconnect();source=null;}}
 preview.addEventListener('click',async()=>{if(!buffer)return;await ctx.resume();stopAudio();source=ctx.createBufferSource();source.buffer=buffer;source.playbackRate.value=multiplier();source.connect(ctx.destination);source.onended=()=>{source=null};source.start();status.textContent='Playing preview…';});
 stop.addEventListener('click',()=>{stopAudio();status.textContent='Stopped.';});
