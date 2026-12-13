@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>alienX Frequency</title>
+<style>
+:root{color-scheme:dark;--bg:#080b12;--panel:#111827;--line:#263246;--accent:#8b5cf6;--muted:#9aa8bd}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -10%,#252044 0,#080b12 48%);color:#f5f7ff;font:16px system-ui,sans-serif;min-height:100vh}
+main{max-width:760px;margin:0 auto;padding:42px 20px 60px}.brand{letter-spacing:.18em;color:#bba6ff;font-size:12px;font-weight:800}
+h1{font-size:clamp(34px,8vw,54px);margin:10px 0 8px;letter-spacing:-.04em}.sub{color:var(--muted);line-height:1.6;margin:0 0 26px}
+.panel{background:#111827eF;border:1px solid var(--line);border-radius:22px;padding:22px;margin:16px 0;box-shadow:0 18px 55px #0005}
+.file{display:block;border:1px dashed #56627a;border-radius:14px;padding:22px;text-align:center;color:#d9d3ff;cursor:pointer}
+input[type=file]{display:none}.filename{color:var(--muted);font-size:13px;margin-top:10px;overflow-wrap:anywhere}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}.value{font-size:34px;font-weight:750;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent);margin:18px 0}
+.scale{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+button{border:0;border-radius:12px;padding:13px 18px;font-weight:700;background:var(--accent);color:white;cursor:pointer}
+button.secondary{background:#273449}button:disabled{opacity:.4;cursor:not-allowed}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.hint{font-size:13px;color:var(--muted);line-height:1.5}
+.status{min-height:22px;color:#c4b5fd;font-size:13px;margin-top:12px}
+footer{color:#77849a;font-size:12px;text-align:center;margin-top:28px}
+</style></head>
+<body><main>
+<div class="brand">ALIENX AUDIO TOOLS</div>
+<h1>Frequency Studio</h1>
+<p class="sub">Change the pitch of a voice recording. Import audio, set the pitch multiplier, preview it, and export a new audio file.</p>
+<section class="panel">
+<label class="file" for="audioFile">＋ Choose a voice recording<input id="audioFile" type="file" accept="audio/*"></label>
+<div id="filename" class="filename">No audio selected</div>
+</section>
+<section class="panel">
+<div class="row"><div><div class="hint">PITCH MULTIPLIER</div><div id="pitchValue" class="value">1.00×</div></div><div class="hint" id="pitchLabel">Original pitch</div></div>
+<input id="pitch" type="range" min="-24" max="24" step="1" value="0" disabled>
+<div class="scale"><span>0.25× · 2 octaves lower</span><span>4× · 2 octaves higher</span></div>
+<div class="actions"><button id="preview" disabled>▶ Preview</button><button id="stop" class="secondary" disabled>■ Stop</button><button id="export" class="secondary" disabled>↓ Export audio</button></div>
+<div id="status" class="status" role="status"></div>
+</section>
+<p class="hint">Pitch shifting changes playback speed as well as pitch in this browser preview/export. The original file is never modified. Audio is processed on your device and is not uploaded.</p>
+<footer>alienX Frequency · Browser prototype</footer>
+</main>
+<script>
+const picker=document.getElementById('audioFile'),slider=document.getElementById('pitch'),value=document.getElementById('pitchValue'),label=document.getElementById('pitchLabel'),name=document.getElementById('filename'),status=document.getElementById('status'),preview=document.getElementById('preview'),stop=document.getElementById('stop'),exportBtn=document.getElementById('export');
+let buffer=null,ctx=null,source=null,sourceUrl=null;
+function multiplier(){return Math.pow(2,Number(slider.value)/12)}
+function update(){const m=multiplier();value.textContent=m.toFixed(2)+'×';label.textContent=Number(slider.value)===0?'Original pitch':(Number(slider.value)>0?'Higher pitch':'Lower pitch');}
+slider.addEventListener('input',update);
+picker.addEventListener('change',async()=>{const f=picker.files&&picker.files[0];if(!f)return;try{stopAudio();status.textContent='Loading audio…';const bytes=await f.arrayBuffer();ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();buffer=await ctx.decodeAudioData(bytes);name.textContent=f.name+' · '+buffer.duration.toFixed(1)+' seconds';slider.disabled=false;preview.disabled=false;stop.disabled=false;exportBtn.disabled=false;status.textContent='Ready. Adjust the pitch and preview.';}catch(e){buffer=null;status.textContent='Could not read this audio file. Try another format.';}});
+function stopAudio(){if(source){try{source.stop()}catch(e){}source.disconnect();source=null;}}
+preview.addEventListener('click',async()=>{if(!buffer)return;await ctx.resume();stopAudio();source=ctx.createBufferSource();source.buffer=buffer;source.playbackRate.value=multiplier();source.connect(ctx.destination);source.onended=()=>{source=null};source.start();status.textContent='Playing preview…';});
+stop.addEventListener('click',()=>{stopAudio();status.textContent='Stopped.';});
+exportBtn.addEventListener('click',async()=>{if(!buffer)return;exportBtn.disabled=true;status.textContent='Rendering audio…';try{const rate=multiplier(),duration=buffer.duration/rate,sampleRate=buffer.sampleRate,length=Math.ceil(duration*sampleRate);const offline=new OfflineAudioContext(buffer.numberOfChannels,length,sampleRate);const node=offline.createBufferSource();node.buffer=buffer;node.playbackRate.value=rate;node.connect(offline.destination);node.start();const rendered=await offline.startRendering();const wav=toWav(rendered);const blob=new Blob([wav],{type:'audio/wav'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='alienx-frequency-'+rate.toFixed(2)+'x.wav';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);status.textContent='Export complete. Your original recording is unchanged.';}catch(e){status.textContent='Export failed. Try a shorter recording.';}finally{exportBtn.disabled=false;}});
+function toWav(b){const channels=b.numberOfChannels,samples=b.length,bytes= new ArrayBuffer(44+samples*channels*2),v=new DataView(bytes);const write=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};write(0,'RIFF');v.setUint32(4,36+samples*channels*2,true);write(8,'WAVE');write(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,channels,true);v.setUint32(24,b.sampleRate,true);v.setUint32(28,b.sampleRate*channels*2,true);v.setUint16(32,channels*2,true);v.setUint16(34,16,true);write(36,'data');v.setUint32(40,samples*channels*2,true);let off=44;for(let i=0;i<samples;i++)for(let c=0;c<channels;c++){let s=Math.max(-1,Math.min(1,b.getChannelData(c)[i]));v.setInt16(off,s<0?s*32768:s*32767,true);off+=2;}return bytes;}
+</script></body></html>
